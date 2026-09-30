@@ -1,64 +1,63 @@
 // src/ui/visualizer.js
-// Desenha o diagrama da rede neural e os painéis de matriz/vetor num <canvas>.
-// Não modifica nada — só lê `network` (nn.js) e `deltas` (retornado por backward()).
-
 const NEURON_RADIUS = 12;
-const LAYER_GAP = 120;
 
-// Calcula as coordenadas (x,y) de cada neurônio, camada por camada.
-// Complexidade: O(N), N = total de neurônios na rede
+// Complexidade: O(N)
 function computeLayout(layerSizes, width, height) {
-  const positions = []; // positions[l][i] = {x, y}
+  const positions = [];
   const layerGapX = width / (layerSizes.length + 1);
 
   layerSizes.forEach((size, l) => {
     const x = layerGapX * (l + 1);
     const gapY = height / (size + 1);
     const layerPositions = [];
-    for (let i = 0; i < size; i++) {
-      layerPositions.push({ x, y: gapY * (i + 1) });
-    }
+    for (let i = 0; i < size; i++) layerPositions.push({ x, y: gapY * (i + 1) });
     positions.push(layerPositions);
   });
-
   return positions;
 }
 
-// Desenha neurônios + conexões. deltas (opcional) colore/anima as conexões
-// da camada l+1 -> l com base na magnitude de δ^(l+1) — "o erro fluindo".
-// Complexidade: O(N + E), N = neurônios, E = conexões (pesos totais)
-export function drawNetworkDiagram(ctx, network, deltas, width, height) {
+// sweepPhase: posição da onda reversa em [0, L+1), ou null (sem animação).
+// A camada de pesos mais próxima da saída (l = L-1) acende primeiro (waveIdx = 0).
+// Intensidade proporcional a |delta|, normalizada pelo máximo GLOBAL
+// (assim o vanishing gradient aparece como camadas mais fracas).
+// Complexidade: O(N + E)
+export function drawNetworkDiagram(ctx, network, deltas, width, height, sweepPhase = null) {
   ctx.clearRect(0, 0, width, height);
   const positions = computeLayout(network.layerSizes, width, height);
+  const L = network.weights.length;
 
-  // Conexões primeiro (ficam atrás dos neurônios)
-  for (let l = 0; l < network.weights.length; l++) {
+  let globalMax = 1e-6;
+  if (deltas) {
+    for (const d of deltas) for (const row of d) globalMax = Math.max(globalMax, Math.abs(row[0]));
+  }
+
+  for (let l = 0; l < L; l++) {
     const W = network.weights[l];
     const fromLayer = positions[l];
     const toLayer = positions[l + 1];
 
-    // Magnitude máxima de δ nesta camada de destino, pra normalizar o brilho (0 a 1)
-    const maxDelta = deltas
-      ? Math.max(...deltas[l].map(row => Math.abs(row[0])), 1e-6)
-      : null;
+    // Pulso triangular da onda nesta camada: 1 quando a onda está sobre ela, 0 a 1 unidade de distância
+    const waveIdx = L - 1 - l;
+    const pulse = sweepPhase === null ? 1 : Math.max(0, 1 - Math.abs(sweepPhase - waveIdx));
+    const boost = sweepPhase === null ? 1 : 0.25 + 0.75 * pulse;
 
-    for (let i = 0; i < W.length; i++) {       // neurônio de destino
-      for (let j = 0; j < W[i].length; j++) {   // neurônio de origem
+    for (let i = 0; i < W.length; i++) {
+      for (let j = 0; j < W[i].length; j++) {
         const from = fromLayer[j];
         const to = toLayer[i];
         const weight = W[i][j];
 
-        let alpha = Math.min(1, Math.abs(weight) / 2); // espessura visual base
-        let color = '99, 179, 237'; // azul default (RGB)
+        let alpha = Math.min(1, Math.abs(weight) / 2);
+        let color = '99, 179, 237';
 
         if (deltas) {
-          const intensity = Math.abs(deltas[l][i][0]) / maxDelta;
-          alpha = 0.15 + 0.85 * intensity; // brilho proporcional ao erro propagado
-          color = '244, 114, 182'; // rosa durante backprop, distinto do azul "parado"
+          const intensity = Math.abs(deltas[l][i][0]) / globalMax;
+          alpha = Math.min(1, 0.08 + 0.92 * intensity * boost);
+          color = '244, 114, 182';
         }
 
         ctx.strokeStyle = `rgba(${color}, ${alpha})`;
-        ctx.lineWidth = weight >= 0 ? 1.5 : 1; // peso negativo = linha mais fina
+        ctx.lineWidth = weight >= 0 ? 1.5 : 1;
         ctx.beginPath();
         ctx.moveTo(from.x, from.y);
         ctx.lineTo(to.x, to.y);
@@ -67,7 +66,6 @@ export function drawNetworkDiagram(ctx, network, deltas, width, height) {
     }
   }
 
-  // Neurônios por cima
   positions.forEach(layer => {
     layer.forEach(({ x, y }) => {
       ctx.beginPath();
@@ -80,27 +78,41 @@ export function drawNetworkDiagram(ctx, network, deltas, width, height) {
   });
 }
 
-// Painel genérico: desenha uma matriz (ou vetor coluna) como grade de números.
-// Reaproveitado tanto pra Jacobiana (n×n) quanto pro gradiente (n×1).
-// Complexidade: O(rows·cols)
-export function drawMatrixPanel(ctx, matrix, label, x, y, cellSize = 34) {
+// Painel de matriz com rótulos opcionais.
+// opts: { cellSize, decimals, rowLabels, colLabels }
+// Complexidade: O(linhas * colunas)
+export function drawMatrixPanel(ctx, matrix, label, x, y, opts = {}) {
+  const { cellSize = 38, decimals = 3, rowLabels = null, colLabels = null } = opts;
+
+  ctx.textAlign = 'left';
   ctx.font = '11px monospace';
   ctx.fillStyle = '#e2e8f0';
-  ctx.fillText(label, x, y - 8);
+  ctx.fillText(label, x, y - (colLabels ? 22 : 8));
+
+  if (colLabels) {
+    ctx.font = '9px monospace';
+    ctx.fillStyle = '#94a3b8';
+    colLabels.forEach((name, j) => ctx.fillText(name, x + j * cellSize + 3, y - 6));
+  }
 
   for (let i = 0; i < matrix.length; i++) {
+    if (rowLabels) {
+      ctx.font = '9px monospace';
+      ctx.fillStyle = '#94a3b8';
+      ctx.textAlign = 'right';
+      ctx.fillText(rowLabels[i], x - 6, y + i * cellSize + cellSize / 2 + 3);
+      ctx.textAlign = 'left';
+    }
     for (let j = 0; j < matrix[i].length; j++) {
       const cx = x + j * cellSize;
       const cy = y + i * cellSize;
-
       ctx.strokeStyle = '#334155';
       ctx.strokeRect(cx, cy, cellSize, cellSize);
 
       const value = matrix[i][j];
-      // Cor por sinal: verde positivo, vermelho negativo — leitura visual rápida
       ctx.fillStyle = value >= 0 ? '#4ade80' : '#f87171';
-      ctx.font = '10px monospace';
-      ctx.fillText(value.toFixed(3), cx + 4, cy + cellSize / 2 + 3);
+      ctx.font = '9px monospace';
+      ctx.fillText(value.toFixed(decimals), cx + 3, cy + cellSize / 2 + 3);
     }
   }
 }
