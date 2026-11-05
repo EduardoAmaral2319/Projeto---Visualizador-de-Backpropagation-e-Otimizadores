@@ -1,80 +1,79 @@
-// src/math/nn.js
-import { zeros, dot, transpose, add, hadamard, scale, toColumn } from './matrix.js';
-import { sigmoid, sigmoidDerivative, softmax, softmaxJacobian } from './activations.js';
+import { zeros, dot, transpose, add, hadamard, toColumn } from './matrix.js';
+import { sigmoid, sigmoidDerivative, relu, reluDerivative, softmax } from './activations.js';
 
-// Rede feedforward simples: N camadas totalmente conectadas.
-// Última camada usa softmax (classificação de ação: pulo/esquerda/direita).
-// Camadas ocultas usam sigmoid.
+//Ativação das camadas ocultas, a de saída é sempre softmax
+const ACT = {
+  sigmoid: { f: sigmoid, df: sigmoidDerivative },
+  relu:    { f: relu,    df: reluDerivative },
+};
+
 export class NeuralNetwork {
-  constructor(layerSizes) {
-    // layerSizes ex: [3, 5, 3] -> 3 entradas, 5 neurônios ocultos, 3 saídas
+  constructor(layerSizes, { hidden = 'sigmoid' } = {}) {
     this.layerSizes = layerSizes;
-    this.weights = []; // W[l]: (layerSizes[l+1] x layerSizes[l])
-    this.biases = [];  // b[l]: (layerSizes[l+1] x 1)
+    this.hidden = hidden;
+    this.weights = [];
+    this.biases = [];
 
     for (let l = 0; l < layerSizes.length - 1; l++) {
       const rows = layerSizes[l + 1], cols = layerSizes[l];
-      // Inicialização pequena aleatória, evita saturação inicial da sigmoid
+      //ReLU: He uniform (+-sqrt(6/entradas)) evita neurônios mortos/explosão; sigmoid: +-0.5
+      const scale = hidden === 'relu' ? Math.sqrt(6 / cols) : 0.5;
       this.weights.push(
         Array.from({ length: rows }, () =>
-          Array.from({ length: cols }, () => (Math.random() * 2 - 1) * 0.5)
+          Array.from({ length: cols }, () => (Math.random() * 2 - 1) * scale)
         )
       );
       this.biases.push(zeros(rows, 1));
     }
   }
 
-  // Forward pass: guarda z (pré-ativação) e a (pós-ativação) de cada camada,
-  // porque o backward precisa deles para a regra da cadeia.
-  // Complexidade: soma de dot() em cada camada = O(Σ layerSizes[l]·layerSizes[l+1])
+  //Cópia profunda: mesmos pesos iniciais e mesma ativação. O(P)
+  clone() {
+    const c = new NeuralNetwork(this.layerSizes, { hidden: this.hidden });
+    c.weights = this.weights.map(L => L.map(r => [...r]));
+    c.biases = this.biases.map(L => L.map(r => [...r]));
+    return c;
+  }
+
+  //Complexidade: O(soma n_l * n_{l+1})
   forward(xVec) {
-    const activations = [toColumn(xVec)]; // a^(0) = entrada
-    const zs = []; // z^(l) de cada camada
+    const act = ACT[this.hidden];
+    const activations = [toColumn(xVec)];
+    const zs = [];
 
     for (let l = 0; l < this.weights.length; l++) {
       const z = add(dot(this.weights[l], activations[l]), this.biases[l]);
       zs.push(z);
-
-      const isLastLayer = l === this.weights.length - 1;
-      const a = isLastLayer ? softmax(z) : sigmoid(z);
-      activations.push(a);
+      const isLast = l === this.weights.length - 1;
+      activations.push(isLast ? softmax(z) : act.f(z));
     }
-
     return { activations, zs };
   }
 
-  // Backpropagation: propaga o erro de trás para frente usando a regra da cadeia.
-  // yTarget: vetor one-hot da ação do especialista humano.
-  // Retorna gradientes ∂L/∂W e ∂L/∂b para cada camada.
-  // Complexidade: O(Σ layerSizes[l]·layerSizes[l+1]) — mesma ordem do forward
+  //Complexidade: O(soma n_l * n_{l+1})
   backward(xVec, yTarget) {
+    const act = ACT[this.hidden];
     const { activations, zs } = this.forward(xVec);
-    const L = this.weights.length - 1; // índice da última camada
+    const L = this.weights.length - 1;
     const yCol = toColumn(yTarget);
 
     const gradW = new Array(this.weights.length);
     const gradB = new Array(this.weights.length);
     const deltas = new Array(this.weights.length);
 
-    // δ^(L) = ∇ₐL ⊙ σ'(z^(L))
-    // Com softmax + entropia cruzada, o gradiente combinado simplifica para (ŷ - y)
-    // (a "mágica" clássica de cross-entropy + softmax — evita calcular a Jacobiana cheia aqui)
+    //delta(L) = y_hat - y  (softmax + cross-entropy)
     deltas[L] = activations[L + 1].map((row, i) => [row[0] - yCol[i][0]]);
-
     gradW[L] = dot(deltas[L], transpose(activations[L]));
     gradB[L] = deltas[L];
 
-    // δ^(l) = (W^(l+1))ᵀ δ^(l+1) ⊙ σ'(z^(l))  — propaga camada a camada, de trás pra frente
+    //delta(l) = (W(l+1))^T delta(l+1) hadamard f'(z(l))
     for (let l = L - 1; l >= 0; l--) {
-      const wT = transpose(this.weights[l + 1]);
-      const propagated = dot(wT, deltas[l + 1]);
-      const localDeriv = sigmoidDerivative(zs[l]);
-      deltas[l] = hadamard(propagated, localDeriv);
-
+      const propagated = dot(transpose(this.weights[l + 1]), deltas[l + 1]);
+      deltas[l] = hadamard(propagated, act.df(zs[l]));
       gradW[l] = dot(deltas[l], transpose(activations[l]));
       gradB[l] = deltas[l];
     }
 
-    return { gradW, gradB };
+    return { gradW, gradB, activations };
   }
 }
