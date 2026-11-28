@@ -1,8 +1,8 @@
 // src/game/engine.js
 import { Player } from './player.js';
 
-const OBSTACLE_SPEED = 250;      // px/s — velocidade de scroll dos obstáculos
-const SPAWN_INTERVAL = 1.4;      // segundos entre spawns
+const OBSTACLE_SPEED = 250;
+const SPAWN_INTERVAL = 1.4;
 const OBSTACLE_WIDTH = 30;
 const OBSTACLE_HEIGHT = 40;
 
@@ -10,19 +10,18 @@ export class GameEngine {
   constructor(canvasWidth, canvasHeight) {
     this.canvasWidth = canvasWidth;
     this.canvasHeight = canvasHeight;
-    this.groundY = canvasHeight - 20; // 20px de margem inferior
+    this.groundY = canvasHeight - 20;
 
     this.player = new Player(80, this.groundY);
-    this.obstacles = [];      // { x, y, width, height }
+    this.obstacles = [];
     this.spawnTimer = 0;
     this.score = 0;
     this.gameOver = false;
 
     this.lastTimestamp = null;
-    this.onFrame = null;      // callback(state) — usado pelo main.js
+    this.onFrame = null;
   }
 
-  // Inicia o loop via requestAnimationFrame. dt é medido, não fixo.
   start() {
     this.lastTimestamp = null;
     requestAnimationFrame(this._loop.bind(this));
@@ -30,8 +29,8 @@ export class GameEngine {
 
   _loop(timestamp) {
     if (this.lastTimestamp === null) this.lastTimestamp = timestamp;
-    let dt = (timestamp - this.lastTimestamp) / 1000; // ms -> s
-    dt = Math.min(dt, 0.05); // clamp: evita "salto" físico se a aba ficou em background
+    let dt = (timestamp - this.lastTimestamp) / 1000;
+    dt = Math.min(dt, 0.05);
     this.lastTimestamp = timestamp;
 
     if (!this.gameOver) this.update(dt);
@@ -40,9 +39,9 @@ export class GameEngine {
     requestAnimationFrame(this._loop.bind(this));
   }
 
-  // Complexidade: O(n) onde n = número de obstáculos ativos na tela
+  // Complexidade: O(n), n = obstáculos ativos
   update(dt) {
-    this.player.update(dt);
+    this.player.update(dt, 0, this.canvasWidth - this.player.width);
 
     this.spawnTimer += dt;
     if (this.spawnTimer >= SPAWN_INTERVAL) {
@@ -50,9 +49,7 @@ export class GameEngine {
       this._spawnObstacle();
     }
 
-    for (const obs of this.obstacles) {
-      obs.x -= OBSTACLE_SPEED * dt;
-    }
+    for (const obs of this.obstacles) obs.x -= OBSTACLE_SPEED * dt;
     this.obstacles = this.obstacles.filter(o => o.x + o.width > 0);
 
     if (this._checkCollision()) {
@@ -71,7 +68,7 @@ export class GameEngine {
     });
   }
 
-  // AABB collision (Axis-Aligned Bounding Box) — O(n)
+  // AABB, O(n)
   _checkCollision() {
     const hit = this.player.getHitbox();
     for (const obs of this.obstacles) {
@@ -82,7 +79,7 @@ export class GameEngine {
     return false;
   }
 
-  // Complexidade: O(n), n pequeno (poucos obstáculos simultâneos)
+  // O(n)
   getNearestObstacle() {
     let nearest = null;
     let minDist = Infinity;

@@ -26,10 +26,13 @@ export class Player {
   stopMoving() { this.vx = 0; }
 
   // Complexidade: O(1)
-  update(dt) {
+  update(dt, minX = 0, maxX = Infinity) {
     this.vy += GRAVITY * dt;
     this.x += this.vx * dt;
     this.y += this.vy * dt;
+
+    if (this.x < minX) { this.x = minX; this.vx = 0; }
+    if (this.x > maxX) { this.x = maxX; this.vx = 0; }
 
     if (this.y >= this.groundY) {
       this.y = this.groundY;
@@ -42,13 +45,19 @@ export class Player {
     return { left: this.x, right: this.x + this.width, top: this.y - this.height, bottom: this.y };
   }
 
+  // Estado com 4 entradas, todas normalizadas:
+  // [altura, velocidade vertical, posição horizontal, distância ao obstáculo]
+  // A posição horizontal é a peça que faltava: sem ela, a rede não sabia
+  // se estava na parede, nem como interpretar a distância ao obstáculo.
+  // Complexidade: O(1)
   getState(nearestObstacle, canvasWidth) {
     const normY = (this.y - this.groundY) / this.groundY;
     const normVy = Math.max(-1, Math.min(1, this.vy / 1000));
+    const normX = Math.max(0, Math.min(1, this.x / canvasWidth));
     const obstacleDist = nearestObstacle
       ? Math.max(0, Math.min(1, (nearestObstacle.x - this.x) / canvasWidth))
       : 1;
 
-    return [normY, normVy, obstacleDist];
+    return [normY, normVy, normX, obstacleDist];
   }
 }
