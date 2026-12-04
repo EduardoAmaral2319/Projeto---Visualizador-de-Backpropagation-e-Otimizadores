@@ -1,4 +1,3 @@
-<!-- index.html -->
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -14,6 +13,12 @@
       <button id="btn-record">🎮 Gravar Ações</button>
       <button id="btn-train">🧠 Treinar IA</button>
       <button id="btn-optimizer">⚙️ Otimizador: <span id="optimizer-label">SGD</span></button>
+      <button id="btn-activation">🔀 Ativação: <span id="activation-label">SIGMOID</span></button>
+      <button id="btn-view">📐 Painel: <span id="view-label">JACOBIANA</span></button>
+      <button id="btn-gradcheck">🔬 Verificar Gradiente</button>
+      <button id="btn-export">💾 Exportar dataset</button>
+      <button id="btn-import">📂 Importar dataset</button>
+      <input type="file" id="file-import" accept="application/json,.json" hidden />
       <button id="btn-reset">↺ Resetar</button>
       <span id="phase-label" class="phase-badge">Fase: Especialista</span>
     </div>
@@ -35,7 +40,7 @@
     </section>
 
     <section class="panel panel-matrix">
-      <h2>Jacobiana + Gradiente</h2>
+      <h2 id="panel-matrix-title">Jacobiana + Gradiente</h2>
       <canvas id="canvas-matrix"></canvas>
     </section>
 
