@@ -279,7 +279,13 @@ function trainNetwork(net, opt, batch) {
 
 // Complexidade: O(2 * B * soma n_l*n_{l+1})
 function trainStep() {
-  if (optAdam.t >= 1500) return;
+  if (optAdam.t >= 1500) {
+        return;
+    }
+
+    if (optAdam.t === 1499) {
+        console.log("Última atualização: 1500");
+    }
   const batch = telemetry.sampleBalancedBatch(BATCH_SIZE);
   if (batch.length === 0) return;
 
