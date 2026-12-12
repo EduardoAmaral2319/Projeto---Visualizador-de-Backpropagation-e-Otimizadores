@@ -2,6 +2,8 @@
 
 ![Interface do Play - IA!](Interface%20do%20Play%20-%20IA!.png)
 
+link do projeto rodando diretamente no navegador sem
+servidor local: https://eduardoamaral2319.github.io/Projeto---Visualizador-de-Backpropagation-e-Otimizadores/
 
 **Fundação Universidade Federal de Rondônia (UNIR)**  
 Departamento Acadêmico de Ciência da Computação (DACC)  
