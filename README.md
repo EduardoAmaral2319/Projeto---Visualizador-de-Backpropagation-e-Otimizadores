@@ -1,6 +1,6 @@
 # Play - IA! — Visualizador Interativo de Backpropagation e Otimizadores
 
-![Interface do Play - IA!](docs/preview.png)
+![Interface do Play - IA!](preview.png)
 
 **Fundação Universidade Federal de Rondônia (UNIR)**  
 Departamento Acadêmico de Ciência da Computação (DACC)  
